@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Muhasabah Bujo — Daily & Future Log (Dropbox)</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-alt: #faf8f4;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --primary: #2f6f5e;
+      --primary-soft: #e6f2ee;
+      --border: #ddd8ce;
+      --danger: #b42318;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .app { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    h1 { margin: 0; font-size: 1.4rem; color: var(--primary); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grow { flex: 1; min-width: 160px; }
+    input, select, button, textarea {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    button { background: var(--primary); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--border); }
+    button.danger { background: transparent; color: var(--danger); border: 1px solid #f0c2be; padding: 5px 8px; }
+    button.link { background: transparent; color: var(--primary); padding: 4px 6px; font-size: 0.8rem; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .tabs { display: flex; gap: 8px; }
+    .tabs button { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+    .tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .quick-add { display: flex; flex-direction: column; gap: 10px; }
+    .entry-title-input {
+      width: 100%;
+      min-height: 76px;
+      padding: 12px 14px;
+      font-size: 1.02rem;
+      line-height: 1.45;
+      resize: vertical;
+      background: var(--surface-alt);
+    }
+
+    .type-panel {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface-alt);
+    }
+    .type-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-right: 1px solid var(--border);
+      border-radius: 0;
+      padding: 8px 12px;
+      font-weight: 600;
+    }
+    .type-btn:last-child { border-right: none; }
+    .type-btn.active { background: var(--primary); color: #fff; }
+
+    .entry { display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px; border-bottom: 1px solid #efece6; }
+    .entry:last-child { border-bottom: none; }
+    .symbol { font-weight: 800; width: 22px; text-align: center; cursor: pointer; font-size: 1.1rem; color: var(--primary); user-select: none; }
+    .entry-body { flex: 1; }
+    .entry-title { font-weight: 600; white-space: pre-wrap; }
+    .entry-title.done { text-decoration: line-through; color: var(--muted); }
+    .meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .status { font-size: 0.82rem; color: var(--muted); }
+    .status.error { color: var(--danger); }
+    .status.ok { color: var(--primary); }
+    .hidden { display: none !important; }
+    .lock-screen {
+      max-width: 440px;
+      margin: 48px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+    }
+    .future-list { display: flex; flex-direction: column; gap: 12px; }
+    .month-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .month-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .month-title { font-weight: 700; color: var(--primary); font-size: 1rem; }
+    .month-badge {
+      font-size: 0.74rem;
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .day-group { background: var(--surface-alt); border-radius: 8px; padding: 6px 10px; }
+    .day-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .day-label { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <!-- Locked / Sign-in Screen -->
+  <div id="lockScreen" class="card lock-screen">
+    <h1>Muhasabah Bujo</h1>
+    <div class="status" id="lockMessage">
+      Connect with Dropbox to unlock your journal. Data is cleared from this browser while locked.
+    </div>
+    <button id="btnDropboxSignIn">Sign In with Dropbox</button>
+    <div class="status" style="font-size:0.75rem;">
+      Syncs to <code>/Apps/MuhasabahBujo/muhasabah_bujo_sync.json</code>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="appShell" class="app hidden">
+    <header>
+      <div>
+        <h1>Muhasabah Bujo</h1>
+        <div class="status" id="syncStatus">Connected to Dropbox</div>
+      </div>
+      <div class="row">
+        <span class="status" id="userLabel"></span>
+        <button id="btnSync">Sync Now</button>
+        <button class="secondary" id="btnExport">Export JSON</button>
+        <label class="secondary" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);cursor:pointer;font-size:0.92rem;font-weight:600;">
+          Import JSON <input type="file" id="fileImport" accept=".json" class="hidden" />
+        </label>
+        <button class="secondary" id="btnSignOut">Lock / Sign Out</button>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button id="tabDaily" class="active">Daily Log</button>
+      <button id="tabFuture">Future Log</button>
+    </div>
+
+    <div class="card quick-add">
+      <textarea id="entryTitle" class="entry-title-input" placeholder="Write task, event, or note... (Ctrl/Cmd + Enter to add)"></textarea>
+      <div class="row">
+        <div class="type-panel" role="group" aria-label="Entry type">
+          <button type="button" class="type-btn active" data-type="TASK">• Task</button>
+          <button type="button" class="type-btn" data-type="EVENT">○ Event</button>
+          <button type="button" class="type-btn" data-type="NOTE">– Note</button>
+        </div>
+        <input id="entryDate" type="date" />
+        <input id="entryTime" type="time" />
+        <input id="entryTags" type="text" placeholder="#tags" class="grow" style="min-width:120px;" />
+        <button id="btnAdd">Add</button>
+      </div>
+    </div>
+
+    <div id="dailyControls" class="row">
+      <button class="secondary" id="btnPrevDay">← Prev</button>
+      <input id="viewDate" type="date" />
+      <button class="secondary" id="btnNextDay">Next →</button>
+      <button class="secondary" id="btnToday">Today</button>
+    </div>
+
+    <div id="futureControls" class="row hidden">
+      <button class="secondary" id="btnPrevRange">← Prev</button>
+      <span class="status" id="futureRangeLabel" style="font-weight:700;color:var(--text);"></span>
+      <button class="secondary" id="btnNextRange">Next →</button>
+      <button class="secondary" id="btnCurrentRange">Current</button>
+      <select id="futureMonthsCount">
+        <option value="6" selected>6 Months</option>
+        <option value="12">12 Months</option>
+      </select>
+    </div>
+
+    <div id="entriesContainer"></div>
+  </div>
+
+  <script>
+    // 1. Paste your Dropbox App Key from dropbox.com/developers/apps
+    const DROPBOX_APP_KEY = "oygm7tbh37ynwfu";
+    const DROPBOX_SYNC_PATH = "/muhasabah_bujo_sync.json";
+
+    const INACTIVITY_LIMIT_MS = 60 * 60 * 1000; // 1 hour
+    const AUTH_KEY = "muhasabah_bujo_dropbox_auth_v1";
+    const PKCE_VERIFIER_KEY = "muhasabah_bujo_pkce_verifier";
+
+    let entries = [];
+    let auth = null; // { access_token, refresh_token, expires_at, email, loginDate, lastActivityAt }
+    let activeTab = "DAILY";
+    let selectedEntryType = "TASK";
+    let selectedDate = todayStr();
+    let lastActivityAt = Date.now();
+    let sessionWatchdog = null;
+
+    const nowInit = new Date();
+    let futureStartYear = nowInit.getFullYear();
+    let futureStartMonth = nowInit.getMonth() + 1;
+    let futureMonthsCount = 6;
+
+    const $ = (id) => document.getElementById(id);
+
+    function todayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function redirectUri() {
+      return window.location.origin + window.location.pathname;
+    }
+
+    function base64UrlEncode(bytes) {
+      return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    async function startDropboxOAuth() {
+      if (window.location.protocol === "file:") {
+        $("lockMessage").textContent = "Dropbox OAuth requires http://localhost or HTTPS (e.g., GitHub Pages). Run: python -m http.server 8080";
+        $("lockMessage").className = "status error";
+        return;
+      }
+      if (!DROPBOX_APP_KEY || DROPBOX_APP_KEY === "YOUR_DROPBOX_APP_KEY") {
+        $("lockMessage").textContent = "Paste your Dropbox App Key into DROPBOX_APP_KEY first.";
+        $("lockMessage").className = "status error";
+        return;
+      }
+      const randomBytes = new Uint8Array(64);
+      crypto.getRandomValues(randomBytes);
+      const verifier = base64UrlEncode(randomBytes);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+      const challenge = base64UrlEncode(digest);
+
+      sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+      const params = new URLSearchParams({
+        client_id: DROPBOX_APP_KEY,
+        response_type: "code",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        token_access_type: "offline",
+        redirect_uri: redirectUri()
+      });
+      window.location.href = "https://www.dropbox.com/oauth2/authorize?" + params.toString();
+    }
+
+    async function finishDropboxOAuth(code) {
+      const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
+      sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+      window.history.replaceState({}, document.title, redirectUri());
+
+      if (!verifier) {
+        lockAndClearSession("Login session interrupted. Please sign in again.");
+        return;
+      }
+      $("lockMessage").textContent = "Completing Dropbox sign-in...";
+      $("lockMessage").className = "status";
+
+      try {
+        const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            grant_type: "authorization_code",
+            client_id: DROPBOX_APP_KEY,
+            code_verifier: verifier,
+            redirect_uri: redirectUri()
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) {
+          throw new Error(data.error_description || data.error || "Dropbox token exchange failed");
+        }
+
+        let email = "Dropbox user";
+        try {
+          const acctRes = await fetch("https://api.dropboxapi.com/2/users/get_current_account", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + data.access_token }
+          });
+          if (acctRes.ok) {
+            const acct = await acctRes.json();
+            email = acct.email || acct.name?.display_name || email;
+          }
+        } catch {}
+
+        const now = Date.now();
+        lastActivityAt = now;
+        auth = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || null,
+          expires_at: now + ((data.expires_in || 14400) * 1000) - 60000,
+          email,
+          loginDate: todayStr(),
+          lastActivityAt: now
+        };
+        persistSession();
+        showUnlockedApp();
+        await syncNow();
+      } catch (err) {
+        lockAndClearSession(err.message);
+      }
+    }
+
+    async function ensureFreshToken() {
+      if (!auth) return false;
+      if (Date.now() < (auth.expires_at || 0)) return true;
+      if (!auth.refresh_token) return false;
+
+      const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: auth.refresh_token,
+          client_id: DROPBOX_APP_KEY
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) return false;
+
+      auth.access_token = data.access_token;
+      auth.expires_at = Date.now() + ((data.expires_in || 14400) * 1000) - 60000;
+      persistSession();
+      return true;
+    }
+
+    function lockAndClearSession(reason) {
+      auth = null;
+      entries = [];
+      localStorage.removeItem(AUTH_KEY);
+      if (sessionWatchdog) {
+        clearInterval(sessionWatchdog);
+        sessionWatchdog = null;
+      }
+      $("entriesContainer").innerHTML = "";
+      $("entryTitle").value = "";
+      $("entryTags").value = "";
+      $("appShell").classList.add("hidden");
+      $("lockScreen").classList.remove("hidden");
+      if (reason) {
+        $("lockMessage").textContent = reason;
+        $("lockMessage").className = "status error";
+      } else {
+        $("lockMessage").textContent = "Connect with Dropbox to unlock your journal. Data is cleared from this browser while locked.";
+        $("lockMessage").className = "status";
+      }
+    }
+
+    function isSessionValid(sess) {
+      if (!sess || !sess.access_token) return false;
+      if (sess.loginDate !== todayStr()) return false;
+      if (!sess.lastActivityAt || Date.now() - sess.lastActivityAt >= INACTIVITY_LIMIT_MS) return false;
+      return true;
+    }
+
+    function persistSession() {
+      if (!auth) return;
+      localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+    }
+
+    function recordActivity() {
+      if (!auth) return;
+      const now = Date.now();
+      if (now - lastActivityAt >= INACTIVITY_LIMIT_MS) {
+        lockAndClearSession("Locked after 1 hour of inactivity. Please sign in again.");
+        return;
+      }
+      if (auth.loginDate !== todayStr()) {
+        lockAndClearSession("Daily login required. Please sign in again.");
+        return;
+      }
+      lastActivityAt = now;
+      auth.lastActivityAt = now;
+      persistSession();
+    }
+
+    function startWatchdog() {
+      if (sessionWatchdog) clearInterval(sessionWatchdog);
+      sessionWatchdog = setInterval(() => {
+        if (!auth) return;
+        if (auth.loginDate !== todayStr()) {
+          lockAndClearSession("Daily login required. Please sign in again.");
+        } else if (Date.now() - auth.lastActivityAt >= INACTIVITY_LIMIT_MS) {
+          lockAndClearSession("Locked after 1 hour of inactivity. Please sign in again.");
+        }
+      }, 30 * 1000);
+    }
+
+    function setStatus(msg, cls = "") {
+      const el = $("syncStatus");
+      el.textContent = msg;
+      el.className = "status " + cls;
+    }
+
+    function uuid() {
+      return crypto.randomUUID ? crypto.randomUUID() :
+        "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+          const r = Math.random() * 16 | 0;
+          return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+        });
+    }
+
+    function monthKey(year, month) { return `${year}-${String(month).padStart(2, "0")}`; }
+    function monthLabel(year, month) {
+      return new Date(year, month - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    }
+    function shiftYearMonth(year, month, deltaMonths) {
+      const d = new Date(year, month - 1 + deltaMonths, 1);
+      return { year: d.getFullYear(), month: d.getMonth() + 1 };
+    }
+
+    function setEntryType(type) {
+      selectedEntryType = type;
+      document.querySelectorAll(".type-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.type === type);
+      });
+    }
+
+    function showUnlockedApp() {
+      $("lockScreen").classList.add("hidden");
+      $("appShell").classList.remove("hidden");
+      $("userLabel").textContent = auth.email || "Signed in";
+      $("entryDate").value = selectedDate;
+      $("viewDate").value = selectedDate;
+      setEntryType(selectedEntryType);
+      startWatchdog();
+      renderEntries();
+    }
+
+    async function syncNow() {
+      if (!isSessionValid(auth)) {
+        lockAndClearSession("Session expired. Please sign in again.");
+        return;
+      }
+      setStatus("Syncing with Dropbox...");
+      try {
+        const ok = await ensureFreshToken();
+        if (!ok) {
+          lockAndClearSession("Dropbox session expired. Please sign in again.");
+          return;
+        }
+
+        // 1. Download existing sync file (if it exists)
+        let remoteRows = [];
+        const dlRes = await fetch("https://content.dropboxapi.com/2/files/download", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + auth.access_token,
+            "Dropbox-API-Arg": JSON.stringify({ path: DROPBOX_SYNC_PATH })
+          }
+        });
+
+        if (dlRes.status === 401) {
+          lockAndClearSession("Dropbox session expired. Please sign in again.");
+          return;
+        }
+        if (dlRes.ok) {
+          const text = await dlRes.text();
+          const parsed = JSON.parse(text);
+          remoteRows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.entries) ? parsed.entries : []);
+        } else if (dlRes.status !== 409) {
+          throw new Error("Download failed (HTTP " + dlRes.status + ")");
+        }
+
+        // 2. Merge local & remote by id + updated_at (last-write-wins)
+        const mergedMap = new Map();
+        for (const r of remoteRows) {
+          if (r && r.id) mergedMap.set(r.id, r);
+        }
+        for (const local of entries) {
+          const remote = mergedMap.get(local.id);
+          if (!remote || (local.updated_at || 0) >= (remote.updated_at || 0)) {
+            mergedMap.set(local.id, local);
+          }
+        }
+        const merged = Array.from(mergedMap.values());
+
+        // 3. Upload merged JSON back to Dropbox
+        const ulRes = await fetch("https://content.dropboxapi.com/2/files/upload", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + auth.access_token,
+            "Dropbox-API-Arg": JSON.stringify({
+              path: DROPBOX_SYNC_PATH,
+              mode: "overwrite",
+              mute: true
+            }),
+            "Content-Type": "application/octet-stream"
+          },
+          body: JSON.stringify({ version: 1, updated_at: Date.now(), entries: merged }, null, 2)
+        });
+        if (!ulRes.ok) throw new Error("Upload failed (HTTP " + ulRes.status + ")");
+
+        entries = merged;
+        renderEntries();
+        setStatus("Synced with Dropbox at " + new Date().toLocaleTimeString(), "ok");
+      } catch (err) {
+        setStatus("Sync error: " + err.message, "error");
+      }
+    }
+
+    function renderEntries() {
+      const container = $("entriesContainer");
+      const visible = entries.filter(e => !e.is_deleted);
+
+      if (activeTab === "DAILY") {
+        $("dailyControls").classList.remove("hidden");
+        $("futureControls").classList.add("hidden");
+
+        const dayItems = visible
+          .filter(e => e.date_key === selectedDate)
+          .sort((a, b) => (a.time_str || "99:99").localeCompare(b.time_str || "99:99"));
+
+        if (dayItems.length === 0) {
+          container.innerHTML = `<div class="card status">No entries for ${selectedDate}. Add one above!</div>`;
+          return;
+        }
+        container.innerHTML = `<div class="card">${dayItems.map(entryHtml).join("")}</div>`;
+        return;
+      }
+
+      $("dailyControls").classList.add("hidden");
+      $("futureControls").classList.remove("hidden");
+
+      const months = [];
+      for (let i = 0; i < futureMonthsCount; i++) {
+        months.push(shiftYearMonth(futureStartYear, futureStartMonth, i));
+      }
+
+      const startLbl = monthLabel(months[0].year, months[0].month);
+      const endLbl = monthLabel(months[months.length - 1].year, months[months.length - 1].month);
+      $("futureRangeLabel").textContent = `${startLbl} – ${endLbl}`;
+
+      const rowsHtml = months.map(({ year, month }) => {
+        const prefix = monthKey(year, month);
+        const mEntries = visible
+          .filter(e => (e.date_key || "").startsWith(prefix))
+          .sort((a, b) => a.date_key.localeCompare(b.date_key) || (a.time_str || "99:99").localeCompare(b.time_str || "99:99"));
+
+        const tasksCount = mEntries.filter(e => e.entry_type === "TASK").length;
+        const eventsCount = mEntries.filter(e => e.entry_type === "EVENT").length;
+        const notesCount = mEntries.filter(e => e.entry_type === "NOTE").length;
+
+        const byDate = new Map();
+        for (const item of mEntries) {
+          if (!byDate.has(item.date_key)) byDate.set(item.date_key, []);
+          byDate.get(item.date_key).push(item);
+        }
+
+        const dateGroupsHtml = Array.from(byDate.entries()).map(([dKey, items]) => `
+          <div class="day-group">
+            <div class="day-row">
+              <span class="day-label">${escapeHtml(dKey)}</span>
+              <button class="link" onclick="openDailyDate('${dKey}')">Open Day →</button>
+            </div>
+            ${items.map(entryHtml).join("")}
+          </div>
+        `).join("");
+
+        return `
+          <div class="month-card">
+            <div class="month-header">
+              <span class="month-title">${escapeHtml(monthLabel(year, month))}</span>
+              <span class="month-badge">${mEntries.length} items</span>
+            </div>
+            <div class="meta">• ${tasksCount} tasks · ○ ${eventsCount} events · – ${notesCount} notes</div>
+            ${mEntries.length === 0
+              ? `<div class="status" style="padding:4px 2px;">No entries planned this month.</div>`
+              : dateGroupsHtml
+            }
+          </div>
+        `;
+      }).join("");
+
+      container.innerHTML = `<div class="future-list">${rowsHtml}</div>`;
+    }
+
+    function entryHtml(e) {
+      const sym = e.entry_type === "TASK"
+        ? (e.is_completed ? "×" : "•")
+        : (e.entry_type === "EVENT" ? "○" : "–");
+      const metaParts = [];
+      if (e.time_str) metaParts.push(e.time_str);
+      if (e.tags) metaParts.push(e.tags);
+      return `
+        <div class="entry">
+          <div class="symbol" onclick="toggleDone('${e.id}')" title="Toggle complete">${sym}</div>
+          <div class="entry-body">
+            <div class="entry-title ${e.is_completed ? "done" : ""}">${escapeHtml(e.title)}</div>
+            ${metaParts.length ? `<div class="meta">${escapeHtml(metaParts.join(" · "))}</div>` : ""}
+          </div>
+          <button class="danger" onclick="deleteEntry('${e.id}')">Delete</button>
+        </div>`;
+    }
+
+    function escapeHtml(s) {
+      return (s || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    window.openDailyDate = function(dKey) {
+      selectedDate = dKey;
+      $("viewDate").value = selectedDate;
+      $("entryDate").value = selectedDate;
+      activeTab = "DAILY";
+      $("tabDaily").classList.add("active");
+      $("tabFuture").classList.remove("active");
+      renderEntries();
+    };
+
+    function addEntry() {
+      const title = $("entryTitle").value.trim();
+      if (!title || !auth) return;
+      const date_key = $("entryDate").value || selectedDate;
+      entries.push({
+        id: uuid(),
+        title,
+        description: "",
+        entry_type: selectedEntryType,
+        date_key,
+        time_str: $("entryTime").value || "",
+        tags: $("entryTags").value.trim(),
+        is_completed: false,
+        is_important: false,
+        is_deleted: false,
+        updated_at: Date.now()
+      });
+      $("entryTitle").value = "";
+      $("entryTags").value = "";
+      renderEntries();
+      syncNow();
+    }
+
+    window.toggleDone = function(id) {
+      const item = entries.find(e => e.id === id);
+      if (!item || !auth) return;
+      item.is_completed = !item.is_completed;
+      item.updated_at = Date.now();
+      renderEntries();
+      syncNow();
+    };
+
+    window.deleteEntry = function(id) {
+      const item = entries.find(e => e.id === id);
+      if (!item || !auth) return;
+      item.is_deleted = true;
+      item.updated_at = Date.now();
+      renderEntries();
+      syncNow();
+    };
+
+    ["mousemove", "mousedown", "keydown", "scroll", "touchstart"].forEach(evt => {
+      document.addEventListener(evt, recordActivity, { passive: true });
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && auth) recordActivity();
+    });
+
+    document.querySelectorAll(".type-btn").forEach(btn => {
+      btn.addEventListener("click", () => setEntryType(btn.dataset.type));
+    });
+
+    $("btnDropboxSignIn").onclick = startDropboxOAuth;
+    $("btnAdd").onclick = addEntry;
+    $("entryTitle").addEventListener("keydown", e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        addEntry();
+      }
+    });
+    $("btnSignOut").onclick = () => lockAndClearSession("Signed out. Local data cleared.");
+    $("btnSync").onclick = syncNow;
+
+    $("tabDaily").onclick = () => {
+      activeTab = "DAILY";
+      $("tabDaily").classList.add("active");
+      $("tabFuture").classList.remove("active");
+      $("entryDate").value = selectedDate;
+      renderEntries();
+    };
+    $("tabFuture").onclick = () => {
+      activeTab = "FUTURE";
+      $("tabFuture").classList.add("active");
+      $("tabDaily").classList.remove("active");
+      renderEntries();
+    };
+
+    $("viewDate").onchange = (e) => {
+      selectedDate = e.target.value || todayStr();
+      $("entryDate").value = selectedDate;
+      renderEntries();
+    };
+    function shiftDay(delta) {
+      const [y, m, d] = selectedDate.split("-").map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      selectedDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      $("viewDate").value = selectedDate;
+      $("entryDate").value = selectedDate;
+      renderEntries();
+    }
+    $("btnPrevDay").onclick = () => shiftDay(-1);
+    $("btnNextDay").onclick = () => shiftDay(1);
+    $("btnToday").onclick = () => {
+      selectedDate = todayStr();
+      $("viewDate").value = selectedDate;
+      $("entryDate").value = selectedDate;
+      renderEntries();
+    };
+
+    $("btnPrevRange").onclick = () => {
+      const next = shiftYearMonth(futureStartYear, futureStartMonth, -futureMonthsCount);
+      futureStartYear = next.year;
+      futureStartMonth = next.month;
+      renderEntries();
+    };
+    $("btnNextRange").onclick = () => {
+      const next = shiftYearMonth(futureStartYear, futureStartMonth, futureMonthsCount);
+      futureStartYear = next.year;
+      futureStartMonth = next.month;
+      renderEntries();
+    };
+    $("btnCurrentRange").onclick = () => {
+      const t = new Date();
+      futureStartYear = t.getFullYear();
+      futureStartMonth = t.getMonth() + 1;
+      renderEntries();
+    };
+    $("futureMonthsCount").onchange = (e) => {
+      futureMonthsCount = Number(e.target.value) === 12 ? 12 : 6;
+      renderEntries();
+    };
+
+    $("btnExport").onclick = () => {
+      const blob = new Blob([JSON.stringify(entries, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "muhasabah_bujo_backup.json";
+      a.click();
+    };
+    $("fileImport").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const imported = Array.isArray(parsed) ? parsed : parsed.entries;
+          if (Array.isArray(imported)) {
+            entries = imported;
+            renderEntries();
+            setStatus("Imported " + entries.length + " entries. Click Sync Now to save to Dropbox.", "ok");
+          }
+        } catch {
+          setStatus("Invalid JSON file.", "error");
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    (async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("code");
+      if (code) {
+        await finishDropboxOAuth(code);
+        return;
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(AUTH_KEY));
+        if (isSessionValid(saved)) {
+          auth = saved;
+          lastActivityAt = saved.lastActivityAt;
+          showUnlockedApp();
+          syncNow();
+          return;
+        }
+      } catch {}
+      lockAndClearSession();
+    })();
+  </script>
+</body>
+</html>
