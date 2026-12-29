@@ -75,7 +75,7 @@
     .entry-body { flex: 1; }
     .entry-title { font-weight: 600; white-space: pre-wrap; }
     .entry-title.done { text-decoration: line-through; color: var(--muted); }
-    .meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; white-space: pre-wrap; }
     .status { font-size: 0.82rem; color: var(--muted); }
     .status.error { color: var(--danger); }
     .status.ok { color: var(--primary); }
@@ -156,15 +156,31 @@
     </div>
 
     <div class="card quick-add">
-      <textarea id="entryTitle" class="entry-title-input" placeholder="Write task, event, or note... (Ctrl/Cmd + Enter to add)"></textarea>
+      <textarea id="entryTitle" class="entry-title-input" placeholder="Write task, event, appointment, or note... (Ctrl/Cmd + Enter to add)"></textarea>
+      <textarea id="entryDescription" class="entry-title-input" style="min-height:48px;font-size:0.92rem;" placeholder="Optional sub-note / description..."></textarea>
       <div class="row">
         <div class="type-panel" role="group" aria-label="Entry type">
           <button type="button" class="type-btn active" data-type="TASK">• Task</button>
           <button type="button" class="type-btn" data-type="EVENT">○ Event</button>
+          <button type="button" class="type-btn" data-type="APPOINTMENT">◇ Appointment</button>
           <button type="button" class="type-btn" data-type="NOTE">– Note</button>
         </div>
         <input id="entryDate" type="date" />
         <input id="entryTime" type="time" />
+        <select id="entryPriority" aria-label="Priority">
+          <option value="0" selected>Priority: None</option>
+          <option value="1">Low</option>
+          <option value="2">Medium</option>
+          <option value="3">High ★</option>
+        </select>
+        <select id="entryDuration" aria-label="Estimated duration">
+          <option value="" selected>Duration: Auto</option>
+          <option value="15">15m</option>
+          <option value="30">30m</option>
+          <option value="45">45m</option>
+          <option value="60">60m</option>
+          <option value="90">90m</option>
+        </select>
         <input id="entryTags" type="text" placeholder="#tags" class="grow" style="min-width:120px;" />
         <button id="btnAdd">Add</button>
       </div>
@@ -350,7 +366,10 @@
       }
       $("entriesContainer").innerHTML = "";
       $("entryTitle").value = "";
+      $("entryDescription").value = "";
       $("entryTags").value = "";
+      $("entryPriority").value = "0";
+      $("entryDuration").value = "";
       $("appShell").classList.add("hidden");
       $("lockScreen").classList.remove("hidden");
       if (reason) {
@@ -430,6 +449,10 @@
       document.querySelectorAll(".type-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.type === type);
       });
+      const isNote = type === "NOTE";
+      const isTask = type === "TASK";
+      $("entryTime").disabled = isNote;
+      $("entryDuration").disabled = !isTask;
     }
 
     function showUnlockedApp() {
@@ -478,7 +501,7 @@
           throw new Error("Download failed (HTTP " + dlRes.status + ")");
         }
 
-        // 2. Merge local & remote by id + updated_at (last-write-wins)
+        // 2. Merge local & remote by id + updated_at (last-write-wins), preserving Android fields
         const mergedMap = new Map();
         for (const r of remoteRows) {
           if (r && r.id) mergedMap.set(r.id, r);
@@ -486,7 +509,14 @@
         for (const local of entries) {
           const remote = mergedMap.get(local.id);
           if (!remote || (local.updated_at || 0) >= (remote.updated_at || 0)) {
-            mergedMap.set(local.id, local);
+            mergedMap.set(local.id, {
+              ...remote,
+              ...local,
+              description: local.description ?? remote?.description ?? "",
+              is_important: local.is_important ?? remote?.is_important ?? false,
+              priority: local.priority ?? remote?.priority ?? 0,
+              estimated_duration_minutes: local.estimated_duration_minutes ?? remote?.estimated_duration_minutes ?? null
+            });
           }
         }
         const merged = Array.from(mergedMap.values());
@@ -555,6 +585,7 @@
 
         const tasksCount = mEntries.filter(e => e.entry_type === "TASK").length;
         const eventsCount = mEntries.filter(e => e.entry_type === "EVENT").length;
+        const apptsCount = mEntries.filter(e => e.entry_type === "APPOINTMENT").length;
         const notesCount = mEntries.filter(e => e.entry_type === "NOTE").length;
 
         const byDate = new Map();
@@ -579,7 +610,7 @@
               <span class="month-title">${escapeHtml(monthLabel(year, month))}</span>
               <span class="month-badge">${mEntries.length} items</span>
             </div>
-            <div class="meta">• ${tasksCount} tasks · ○ ${eventsCount} events · – ${notesCount} notes</div>
+            <div class="meta">• ${tasksCount} tasks · ○ ${eventsCount} events · ◇ ${apptsCount} appointments · – ${notesCount} notes</div>
             ${mEntries.length === 0
               ? `<div class="status" style="padding:4px 2px;">No entries planned this month.</div>`
               : dateGroupsHtml
@@ -594,15 +625,20 @@
     function entryHtml(e) {
       const sym = e.entry_type === "TASK"
         ? (e.is_completed ? "×" : "•")
-        : (e.entry_type === "EVENT" ? "○" : "–");
+        : (e.entry_type === "EVENT" ? "○" : (e.entry_type === "APPOINTMENT" ? "◇" : "–"));
       const metaParts = [];
+      if (e.is_important || e.priority === 3) metaParts.push("★ High");
+      else if (e.priority === 2) metaParts.push("Medium");
+      else if (e.priority === 1) metaParts.push("Low");
       if (e.time_str) metaParts.push(e.time_str);
+      if (e.entry_type === "TASK" && e.estimated_duration_minutes) metaParts.push(`${e.estimated_duration_minutes}m`);
       if (e.tags) metaParts.push(e.tags);
       return `
         <div class="entry">
           <div class="symbol" onclick="toggleDone('${e.id}')" title="Toggle complete">${sym}</div>
           <div class="entry-body">
             <div class="entry-title ${e.is_completed ? "done" : ""}">${escapeHtml(e.title)}</div>
+            ${e.description ? `<div class="meta">${escapeHtml(e.description)}</div>` : ""}
             ${metaParts.length ? `<div class="meta">${escapeHtml(metaParts.join(" · "))}</div>` : ""}
           </div>
           <button class="danger" onclick="deleteEntry('${e.id}')">Delete</button>
@@ -629,21 +665,33 @@
       const title = $("entryTitle").value.trim();
       if (!title || !auth) return;
       const date_key = $("entryDate").value || selectedDate;
+      const priority = Number($("entryPriority").value || 0);
+      const rawDuration = Number($("entryDuration").value || 0);
+      const estimated_duration_minutes =
+        selectedEntryType === "TASK" && rawDuration > 0 ? rawDuration : null;
+      const description = $("entryDescription").value.trim();
+      const time_str = selectedEntryType === "NOTE" ? "" : ($("entryTime").value || "");
+
       entries.push({
         id: uuid(),
         title,
-        description: "",
+        description,
         entry_type: selectedEntryType,
         date_key,
-        time_str: $("entryTime").value || "",
+        time_str,
         tags: $("entryTags").value.trim(),
         is_completed: false,
-        is_important: false,
+        is_important: priority === 3,
+        priority,
+        estimated_duration_minutes,
         is_deleted: false,
         updated_at: Date.now()
       });
       $("entryTitle").value = "";
+      $("entryDescription").value = "";
       $("entryTags").value = "";
+      $("entryPriority").value = "0";
+      $("entryDuration").value = "";
       renderEntries();
       syncNow();
     }
